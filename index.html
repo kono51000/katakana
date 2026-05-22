@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ฝึกอ่านคาตาคานะแบบจับความเร็ว</title>
+<style>
+/* Font for Katakana characters */
+@import url('https://fonts.googleapis.com/css2?family=LXGW+WenKai+Mono+TC:wght@300;400;700&display=swap');
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    min-height: 100vh;
+    overflow: hidden;
+    color: #102223;
+    background: #f4efe5;
+    font-family: "Noto Sans Thai", "Thonburi", system-ui, -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif;
+}
+
+.status {
+    position: relative;
+    z-index: 2;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(110px, 1fr)) 170px;
+    gap: 12px;
+    width: min(920px, calc(100vw - 32px));
+    margin: 20px auto 0;
+}
+
+.meter {
+    min-height: 74px;
+    padding: 12px 14px;
+    border: 2px solid #102223;
+    background: #fff9ee;
+}
+
+.label {
+    display: block;
+    margin-bottom: 4px;
+    color: #4f6662;
+    font-size: 14px;
+}
+
+.value {
+    font-size: clamp(22px, 3vw, 34px);
+    font-weight: 800;
+}
+
+.track {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+}
+
+#hiragana {
+    position: absolute;
+    right: -0.8em;
+    top: 50%;
+    z-index: 1;
+    font-size: min(52vw, 420px);
+    line-height: 1;
+    font-family: 'LXGW WenKai Mono TC', sans-serif;
+    white-space: nowrap; /* Keep one Katakana character on one line */
+    transform: translateY(-46%);
+    animation: none;
+}
+
+.panel {
+    position: relative;
+    z-index: 3;
+    width: min(520px, calc(100vw - 32px));
+    padding: 26px;
+    border: 3px solid #102223;
+    background: #fff9ee;
+    box-shadow: 10px 10px 0 #d86336;
+}
+
+.panel.hidden {
+    display: none;
+}
+
+h1, h2, p {
+    margin-top: 0;
+}
+
+h1, h2 {
+    margin-bottom: 10px;
+    font-size: clamp(28px, 5vw, 46px);
+    letter-spacing: 0;
+}
+
+p {
+    color: #38504c;
+    font-size: 18px;
+    line-height: 1.5;
+}
+
+button {
+    min-width: 150px;
+    min-height: 54px;
+    border: 0;
+    background: #146c67;
+    color: white;
+    cursor: pointer;
+    font: inherit;
+    font-size: 20px;
+    font-weight: 800;
+}
+
+button:hover,
+button:focus-visible {
+    background: #0f504c;
+}
+
+.stop-button {
+    min-width: 0;
+    height: 100%;
+    min-height: 74px;
+    background: #d86336;
+}
+
+.stop-button:hover,
+.stop-button:focus-visible {
+    background: #ae4823;
+}
+
+.hidden {
+    display: none;
+}
+
+.result-score {
+    margin: 8px 0;
+    color: #d86336;
+    font-size: clamp(42px, 10vw, 86px);
+    font-weight: 900;
+    line-height: 1;
+}
+
+@keyframes moveHiragana {
+    from { right: -0.8em; }
+    to { right: calc(100vw + 0.8em); }
+}
+
+@media (max-width: 620px) {
+    .status {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .meter {
+        min-height: 66px;
+    }
+
+    .stop-button {
+        min-height: 54px;
+        grid-column: span 2;
+    }
+}
+</style>
+</head>
+<body>
+<div class="status">
+    <div class="meter"><span class="label">ระดับ</span><span class="value" id="level">1</span></div>
+    <div class="meter"><span class="label">ความเร็ว</span><span class="value" id="speed">19 ตัว/นาที</span></div>
+    <div class="meter"><span class="label">จำนวนตัว</span><span class="value" id="progress">0 / 50</span></div>
+    <div class="meter"><span class="label">คะแนน</span><span class="value" id="score">0</span></div>
+    <button class="stop-button hidden" id="stopButton" type="button">จบการประเมิน</button>
+</div>
+
+<main class="track">
+    <div id="hiragana"></div>
+
+    <section class="panel" id="startPanel">
+        <h1>ฝึกอ่านคาตาคานะ</h1>
+        <p>ให้นักเรียนอ่านตัวคาตาคานะที่วิ่งผ่านหน้าจอ ทุก 5 ตัวจะเลื่อนระดับและเร็วขึ้น เมื่ออ่านต่อไม่ไหวให้กดจบการประเมิน</p>
+        <button id="startButton" type="button">เริ่ม</button>
+    </section>
+
+    <section class="panel hidden" id="resultPanel">
+        <h2>ผลการประเมิน</h2>
+        <div class="result-score"><span id="finalScore">0</span> คะแนน</div>
+        <p id="resultText"></p>
+        <button id="retryButton" type="button">เริ่มใหม่</button>
+    </section>
+</main>
+
+<script>
+const hiraganaList = "アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲンガギグゲゴザジズゼゾダヂヅデドバビブベボパピプペポ";
+const hiraganaDiv = document.getElementById("hiragana");
+const levelText = document.getElementById("level");
+const speedText = document.getElementById("speed");
+const progressText = document.getElementById("progress");
+const scoreText = document.getElementById("score");
+const startPanel = document.getElementById("startPanel");
+const resultPanel = document.getElementById("resultPanel");
+const stopButton = document.getElementById("stopButton");
+const finalScoreText = document.getElementById("finalScore");
+const resultText = document.getElementById("resultText");
+
+const maxCount = 50; // 50 characters reaches level 10
+const lettersPerLevel = 5; // Speed up every 5 characters
+const maxLevel = Math.ceil(maxCount / lettersPerLevel);
+const baseDelay = 3200; // Delay between level 1 characters
+const speedUpRate = 0.78;
+const minimumDelay = 700;
+
+let count = 0;
+let score = 0;
+let nextTimer = null;
+
+function getLevel() {
+    return Math.min(Math.floor(count / lettersPerLevel) + 1, maxLevel);
+}
+
+function getAttemptedLevel() {
+    return Math.max(1, Math.ceil(count / lettersPerLevel));
+}
+
+function getDelay(level) {
+    return Math.max(minimumDelay, Math.round(baseDelay * speedUpRate ** (level - 1)));
+}
+
+function getLettersPerMinute(level) {
+    return Math.round(60000 / getDelay(level));
+}
+
+function updateStatus(level = getLevel()) {
+    levelText.textContent = level;
+    speedText.textContent = `${getLettersPerMinute(level)} ตัว/นาที`;
+    progressText.textContent = `${count} / ${maxCount}`;
+    scoreText.textContent = score;
+}
+
+function moveLetter(letter, level) {
+    const duration = getDelay(level);
+    hiraganaDiv.textContent = letter;
+    hiraganaDiv.style.animation = "none";
+    void hiraganaDiv.offsetWidth; // Restart animation from the beginning
+    hiraganaDiv.style.animation = `moveHiragana ${duration}ms linear 1`;
+}
+
+function showNextLetter() {
+    if (count >= maxCount) {
+        finishTraining();
+        return;
+    }
+
+    const level = getLevel();
+    const randomIndex = Math.floor(Math.random() * hiraganaList.length);
+
+    moveLetter(hiraganaList[randomIndex], level);
+    count++;
+    score += level; // Faster levels award more points per character
+    updateStatus(level);
+
+    nextTimer = window.setTimeout(showNextLetter, getDelay(level));
+}
+
+function startTraining() {
+    window.clearTimeout(nextTimer);
+    count = 0;
+    score = 0;
+    startPanel.classList.add("hidden");
+    resultPanel.classList.add("hidden");
+    stopButton.classList.remove("hidden");
+    updateStatus(1);
+    showNextLetter();
+}
+
+function finishTraining() {
+    window.clearTimeout(nextTimer);
+    const attemptedLevel = getAttemptedLevel();
+    hiraganaDiv.style.animation = "none";
+    hiraganaDiv.textContent = "";
+    stopButton.classList.add("hidden");
+    finalScoreText.textContent = score;
+    resultText.textContent = `ถึงระดับ ${attemptedLevel} และทำความเร็วสูงสุดได้ ${getLettersPerMinute(attemptedLevel)} ตัว/นาที`;
+    resultPanel.classList.remove("hidden");
+}
+
+document.getElementById("startButton").addEventListener("click", startTraining);
+document.getElementById("retryButton").addEventListener("click", startTraining);
+stopButton.addEventListener("click", finishTraining);
+
+updateStatus(1);
+</script>
+</body>
+</html>
